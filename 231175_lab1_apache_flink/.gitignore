@@ -1,0 +1,11 @@
+data/
+runs/
+target/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.idea/
+*.iml
+.DS_Store
+RNMP_DZ1_Flink.pdf

@@ -1,0 +1,6 @@
+[project]
+name = "binance-flink-tools"
+version = "0.1.0"
+description = "Producer, dashboard and helper scripts for the Binance Flink homework"
+requires-python = ">=3.9"
+dependencies = ["kafka-python==2.3.3"]
