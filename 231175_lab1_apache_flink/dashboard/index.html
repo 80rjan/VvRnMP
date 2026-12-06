@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Binance stream · Flink dashboard</title>
+<style>
+  :root {
+    color-scheme: light;
+    --surface-0: #f6f6f4;
+    --surface-1: #ffffff;
+    --border: #e2e2de;
+    --grid: #ececea;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --up: #257de0;      /* diverging pole: price up   */
+    --down: #ec4647;    /* diverging pole: price down */
+    --good: #0aac23;
+    --critical: #dc3c3d;
+    --accent-soft: #eef4fd;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --surface-0: #111111;
+      --surface-1: #191919;
+      --border: #2c2c2c;
+      --grid: #262626;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --up: #338ced;
+      --down: #eb6263;
+      --accent-soft: #1b2636;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--surface-0); color: var(--text-primary);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  header {
+    display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap;
+    padding: 16px 24px 8px;
+  }
+  h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  .muted { color: var(--text-secondary); }
+  .status { display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--critical); }
+  .status.live .dot { background: var(--good); }
+  main { padding: 8px 24px 24px; display: grid; gap: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+  .tile {
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 12px; cursor: pointer; text-align: left; color: inherit; font: inherit;
+  }
+  .tile[aria-pressed="true"] { border-color: var(--up); background: var(--accent-soft); }
+  .tile .sym { font-weight: 600; font-size: 13px; }
+  .tile .px { font-size: 20px; font-weight: 600; margin: 2px 0; }
+  .tile .chg { font-size: 12px; color: var(--text-secondary); }
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+  @media (max-width: 1000px) { .cols { grid-template-columns: 1fr; } }
+  .panel { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; }
+  .panel h2 { font-size: 14px; margin: 0 0 2px; font-weight: 600; }
+  .panel .sub { font-size: 12px; color: var(--text-secondary); margin-bottom: 8px; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-secondary); }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  svg { display: block; width: 100%; overflow: visible; }
+  svg text { fill: var(--text-secondary); font-size: 11px; }
+  .gridline { stroke: var(--grid); stroke-width: 1; }
+  .chart-wrap { position: relative; }
+  .tooltip {
+    position: absolute; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 6px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgb(0 0 0 / .12);
+    display: none; min-width: 170px; z-index: 2;
+  }
+  .tooltip b { font-weight: 600; }
+  .tooltip table { border-collapse: collapse; }
+  .tooltip td { padding: 1px 0; }
+  .tooltip td:first-child { color: var(--text-secondary); padding-right: 12px; }
+  .toggle { font: inherit; font-size: 12px; background: none; border: 1px solid var(--border); color: inherit;
+            border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+  table.data { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+  table.data th, table.data td { text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--grid); }
+  table.data th:first-child, table.data td:first-child { text-align: left; }
+  table.data th { color: var(--text-secondary); font-weight: 500; }
+  .feed { list-style: none; margin: 0; padding: 0; max-height: 640px; overflow-y: auto; }
+  .feed li { padding: 8px 0; border-bottom: 1px solid var(--grid); display: grid; gap: 2px; }
+  .feed li.new { animation: flash 1.2s ease-out; }
+  @keyframes flash { from { background: var(--accent-soft); } to { background: transparent; } }
+  .feed .meta { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--text-secondary); }
+  .badge { font-size: 11px; font-weight: 600; border: 1px solid var(--border); border-radius: 4px; padding: 0 5px;
+           color: var(--text-primary); white-space: nowrap; }
+  .badge .ic { margin-right: 3px; }
+  .ic.up { color: var(--up); } .ic.down { color: var(--down); }
+  .feed .msg { font-size: 13px; }
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+  .filters button[aria-pressed="true"] { border-color: var(--up); background: var(--accent-soft); }
+  .empty { color: var(--text-secondary); font-size: 13px; padding: 24px 0; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Binance trades · live Flink output</h1>
+  <span class="status" id="status"><span class="dot"></span><span id="statusText">connecting…</span></span>
+  <span class="muted" id="counts"></span>
+  <span class="muted" id="eventClock"></span>
+</header>
+<main>
+  <div class="tiles" id="tiles"></div>
+  <div class="cols">
+    <section class="panel">
+      <div class="row">
+        <div>
+          <h2 id="chartTitle">Price, 1-minute candles</h2>
+          <div class="sub">From topic binance-candles · event time (UTC) · ▲▼ markers are PUMP/DUMP alerts</div>
+        </div>
+        <div class="row">
+          <div class="legend"><span><i class="sw" style="background:var(--up)"></i>close ≥ open</span>
+            <span><i class="sw" style="background:var(--down)"></i>close &lt; open</span></div>
+          <button class="toggle" id="tableToggle" aria-pressed="false">Table</button>
+        </div>
+      </div>
+      <div class="chart-wrap" id="chartWrap">
+        <svg id="priceChart" height="300" aria-label="Candlestick chart"></svg>
+        <svg id="volumeChart" height="110" aria-label="Quote volume per minute"></svg>
+        <div class="tooltip" id="tooltip"></div>
+      </div>
+      <div id="tableView" hidden></div>
+    </section>
+    <section class="panel">
+      <h2>Alerts</h2>
+      <div class="sub">From topic binance-alerts · newest first</div>
+      <div class="filters" id="filters">
+        <button class="toggle" data-f="all" aria-pressed="true">All symbols</button>
+        <button class="toggle" data-f="sel" aria-pressed="false">Selected only</button>
+      </div>
+      <ul class="feed" id="feed"></ul>
+    </section>
+  </div>
+</main>
+<script>
+const MAX_CANDLES = 120;
+const state = { candles: {}, alerts: [], selected: null, filter: "all", nCandles: 0, nAlerts: 0, lastEvent: 0 };
+const $ = id => document.getElementById(id);
+
+const BADGE = {
+  PUMP: ['▲', 'up', 'PUMP'], DUMP: ['▼', 'down', 'DUMP'],
+  MOVE_SUSTAINED: ['✓', '', 'move held'], MOVE_REVERTED: ['↺', '', 'move faded'],
+  WHALE_BUY: ['◆', 'up', 'whale buy'], WHALE_SELL: ['◆', 'down', 'whale sell'],
+};
+const fmtPx = v => v >= 100 ? v.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})
+                            : v.toFixed(4);
+const fmtPct = v => (v >= 0 ? '+' : '') + v.toFixed(2) + '%';
+const fmtUsd = v => v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(0) + 'k' : v.toFixed(0);
+const esc = s => String(s).replace(/[&<>"']/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch]));
+const hhmm = ms => new Date(ms).toISOString().slice(11, 16);
+const hhmmss = ms => new Date(ms).toISOString().slice(11, 19);
+
+function addCandle(c) {
+  const list = state.candles[c.symbol] ||= [];
+  list.push(c);
+  list.sort((a, b) => a.windowStart - b.windowStart);
+  if (list.length > MAX_CANDLES) list.splice(0, list.length - MAX_CANDLES);
+  state.nCandles++;
+  state.lastEvent = Math.max(state.lastEvent, c.windowEnd);
+  if (!state.selected) state.selected = c.symbol;
+}
+function addAlert(a) {
+  state.alerts.unshift(a);
+  if (state.alerts.length > 300) state.alerts.length = 300;
+  state.nAlerts++;
+  state.lastEvent = Math.max(state.lastEvent, a.eventTime);
+}
+
+let pending = false;
+function schedule() {
+  if (pending) return;
+  pending = true;
+  requestAnimationFrame(() => { pending = false; render(); });
+}
+
+function render() {
+  $('counts').textContent = `${state.nCandles.toLocaleString()} candles · ${state.nAlerts.toLocaleString()} alerts`;
+  $('eventClock').textContent = state.lastEvent ? `event time ${new Date(state.lastEvent).toISOString().slice(0, 19).replace('T', ' ')} UTC` : '';
+  renderTiles();
+  renderCharts();
+  renderFeed();
+}
+
+function renderTiles() {
+  const syms = Object.keys(state.candles).sort();
+  $('tiles').innerHTML = syms.map(s => {
+    const l = state.candles[s], last = l[l.length - 1], first = l[0];
+    const session = (last.close - first.open) / first.open * 100;
+    return `<button class="tile" data-s="${s}" aria-pressed="${s === state.selected}">
+      <div class="sym">${s}</div><div class="px">${fmtPx(last.close)}</div>
+      <div class="chg"><span class="ic ${last.changePct >= 0 ? 'up' : 'down'}">${last.changePct >= 0 ? '▲' : '▼'}</span>
+        ${fmtPct(last.changePct)} last min · ${fmtPct(session)} shown</div></button>`;
+  }).join('');
+}
+
+function scale(d0, d1, r0, r1) { return v => r0 + (v - d0) / ((d1 - d0) || 1) * (r1 - r0); }
+function niceTicks(min, max, n) {
+  const step0 = (max - min) / n || 1, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= step0);
+  const out = []; for (let v = Math.ceil(min / step) * step; v <= max; v += step) out.push(v);
+  return out;
+}
+
+function renderCharts() {
+  const list = state.candles[state.selected] || [];
+  $('chartTitle').textContent = state.selected ? `${state.selected} · price, 1-minute candles` : 'Price, 1-minute candles';
+  const svg = $('priceChart'), vsvg = $('volumeChart');
+  const W = svg.clientWidth || 800, H = 300, VH = 110, L = 8, R = 64, T = 10, B = 22;
+  if (!list.length) {
+    svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">Waiting for candles…</text>`;
+    vsvg.innerHTML = ''; renderTable(list); return;
+  }
+  const alerts = state.alerts.filter(a => a.symbol === state.selected && (a.type === 'PUMP' || a.type === 'DUMP')
+                                         && a.eventTime >= list[0].windowStart);
+  const lo = Math.min(...list.map(c => c.low), ...alerts.map(a => a.price));
+  const hi = Math.max(...list.map(c => c.high), ...alerts.map(a => a.price));
+  const pad = (hi - lo) * 0.08 || hi * 0.001;
+  const y = scale(lo - pad, hi + pad, H - B, T);
+  const slot = (W - L - R) / MAX_CANDLES;
+  const x = i => L + (MAX_CANDLES - list.length + i) * slot + slot / 2;
+  const xt = t => L + (MAX_CANDLES - list.length) * slot + (t - list[0].windowStart) / 60000 * slot;
+  const bw = Math.max(1, Math.min(8, slot - 2));
+  let g = '';
+  for (const v of niceTicks(lo - pad, hi + pad, 7)) {
+    g += `<line class="gridline" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/>
+          <text x="${W - R + 6}" y="${y(v) + 4}">${fmtPx(v)}</text>`;
+  }
+  const every = Math.ceil(list.length / 8);
+  list.forEach((c, i) => {
+    if (i % every === 0) g += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${hhmm(c.windowStart)}</text>`;
+  });
+  list.forEach((c, i) => {
+    const col = c.close >= c.open ? 'var(--up)' : 'var(--down)';
+    const top = y(Math.max(c.open, c.close)), h = Math.max(1, Math.abs(y(c.open) - y(c.close)));
+    g += `<line x1="${x(i)}" x2="${x(i)}" y1="${y(c.high)}" y2="${y(c.low)}" stroke="${col}" stroke-width="1"/>
+          <rect x="${x(i) - bw / 2}" y="${top}" width="${bw}" height="${h}" rx="1" fill="${col}"/>`;
+  });
+  for (const a of alerts) {
+    const ax = xt(a.eventTime), ay = y(a.price), up = a.type === 'PUMP';
+    const pts = up ? `${ax},${ay + 3} ${ax - 5},${ay + 12} ${ax + 5},${ay + 12}` : `${ax},${ay - 3} ${ax - 5},${ay - 12} ${ax + 5},${ay - 12}`;
+    g += `<polygon points="${pts}" fill="${up ? 'var(--up)' : 'var(--down)'}" stroke="var(--surface-1)" stroke-width="2"/>`;
+  }
+  // hit targets: full-height column per candle
+  list.forEach((c, i) => {
+    g += `<rect class="hit" data-i="${i}" x="${x(i) - slot / 2}" y="${T}" width="${slot}" height="${H - T - B}" fill="transparent"/>`;
+  });
+  svg.innerHTML = g;
+
+  const vmax = Math.max(...list.map(c => c.quoteVolume));
+  const vy = scale(0, vmax, VH - 18, 6);
+  let v = '';
+  for (const t of niceTicks(0, vmax, 2)) {
+    v += `<line class="gridline" x1="${L}" x2="${W - R}" y1="${vy(t)}" y2="${vy(t)}"/>
+          <text x="${W - R + 6}" y="${vy(t) + 4}">${fmtUsd(t)}</text>`;
+  }
+  list.forEach((c, i) => {
+    const col = c.close >= c.open ? 'var(--up)' : 'var(--down)';
+    const top = vy(c.quoteVolume);
+    v += `<rect x="${x(i) - bw / 2}" y="${top}" width="${bw}" height="${Math.max(1, vy(0) - top)}" rx="1" fill="${col}" opacity=".55"/>`;
+  });
+  v += `<text x="${L}" y="${VH - 2}">quote volume per minute (USDT)</text>`;
+  list.forEach((c, i) => {
+    v += `<rect class="hit" data-i="${i}" x="${x(i) - slot / 2}" y="0" width="${slot}" height="${VH - 18}" fill="transparent"/>`;
+  });
+  vsvg.innerHTML = v;
+  renderTable(list);
+}
+
+function showTip(ev) {
+  const i = ev.target.dataset && ev.target.dataset.i;
+  const tip = $('tooltip');
+  if (i === undefined) { tip.style.display = 'none'; return; }
+  const c = state.candles[state.selected][+i];
+  tip.innerHTML = `<b>${c.symbol} · ${hhmm(c.windowStart)}–${hhmm(c.windowEnd)} UTC</b><table>
+    <tr><td>Open / Close</td><td>${fmtPx(c.open)} / ${fmtPx(c.close)}</td></tr>
+    <tr><td>High / Low</td><td>${fmtPx(c.high)} / ${fmtPx(c.low)}</td></tr>
+    <tr><td>Change</td><td>${fmtPct(c.changePct)}</td></tr>
+    <tr><td>VWAP</td><td>${fmtPx(c.vwap)}</td></tr>
+    <tr><td>Trades</td><td>${c.trades.toLocaleString()}</td></tr>
+    <tr><td>Volume</td><td>${fmtUsd(c.quoteVolume)} USDT</td></tr>
+    <tr><td>Taker buys</td><td>${(c.takerBuyRatio * 100).toFixed(0)}%</td></tr>
+    <tr><td>Largest trade</td><td>${fmtUsd(c.maxTradeQuote)} USDT</td></tr></table>`;
+  const wrap = $('chartWrap').getBoundingClientRect();
+  tip.style.display = 'block';
+  let left = ev.clientX - wrap.left + 14;
+  if (left + 200 > wrap.width) left = ev.clientX - wrap.left - 200;
+  tip.style.left = left + 'px';
+  tip.style.top = Math.max(0, ev.clientY - wrap.top - 40) + 'px';
+}
+$('chartWrap').addEventListener('mousemove', showTip);
+$('chartWrap').addEventListener('mouseleave', () => $('tooltip').style.display = 'none');
+
+function renderTable(list) {
+  const el = $('tableView');
+  if (el.hidden) return;
+  const rows = list.slice(-20).reverse().map(c => `<tr><td>${hhmm(c.windowStart)}</td><td>${fmtPx(c.open)}</td>
+    <td>${fmtPx(c.high)}</td><td>${fmtPx(c.low)}</td><td>${fmtPx(c.close)}</td><td>${fmtPct(c.changePct)}</td>
+    <td>${c.trades.toLocaleString()}</td><td>${fmtUsd(c.quoteVolume)}</td><td>${(c.takerBuyRatio * 100).toFixed(0)}%</td></tr>`).join('');
+  el.innerHTML = `<table class="data"><thead><tr><th>Minute</th><th>Open</th><th>High</th><th>Low</th><th>Close</th>
+    <th>Change</th><th>Trades</th><th>Volume</th><th>Taker buys</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+$('tableToggle').addEventListener('click', e => {
+  const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+  e.currentTarget.setAttribute('aria-pressed', on);
+  $('tableView').hidden = !on;
+  render();
+});
+
+let seenAlerts = 0;
+function renderFeed() {
+  const items = state.alerts.filter(a => state.filter === 'all' || a.symbol === state.selected).slice(0, 120);
+  const fresh = state.nAlerts - seenAlerts; seenAlerts = state.nAlerts;
+  $('feed').innerHTML = items.length ? items.map((a, i) => {
+    const [ic, cls, label] = BADGE[a.type] || ['•', '', a.type];
+    return `<li class="${i < fresh && fresh < 20 ? 'new' : ''}"><div class="meta">
+      <span class="badge"><span class="ic ${cls}">${ic}</span>${label}</span>
+      <span>${esc(a.symbol)}</span><span>${hhmmss(a.eventTime)} UTC</span></div>
+      <div class="msg">${esc(a.message)}</div></li>`;
+  }).join('') : '<li class="empty">No alerts yet</li>';
+}
+
+$('tiles').addEventListener('click', e => {
+  const t = e.target.closest('.tile'); if (!t) return;
+  state.selected = t.dataset.s; render();
+});
+$('filters').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  state.filter = b.dataset.f;
+  for (const x of $('filters').children) x.setAttribute('aria-pressed', x === b);
+  renderFeed();
+});
+window.addEventListener('resize', schedule);
+
+function connect() {
+  const es = new EventSource('/events');
+  es.onopen = () => { $('status').classList.add('live'); $('statusText').textContent = 'live'; };
+  es.onerror = () => { $('status').classList.remove('live'); $('statusText').textContent = 'disconnected, retrying…'; };
+  es.addEventListener('snapshot', e => {
+    const s = JSON.parse(e.data);
+    state.candles = {}; state.alerts = []; state.nCandles = 0; state.nAlerts = 0;
+    for (const list of Object.values(s.candles)) list.forEach(addCandle);
+    s.alerts.forEach(addAlert);
+    seenAlerts = state.nAlerts;
+    schedule();
+  });
+  es.addEventListener('candle', e => { addCandle(JSON.parse(e.data)); schedule(); });
+  es.addEventListener('alert', e => { addAlert(JSON.parse(e.data)); schedule(); });
+}
+render();
+connect();
+</script>
+</body>
+</html>
