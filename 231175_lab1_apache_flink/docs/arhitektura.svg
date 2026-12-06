@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 345" font-family="Helvetica, Arial, sans-serif" font-size="12">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#333"/>
+    </marker>
+  </defs>
+  <style>
+    .t { fill: #1a1a1a; text-anchor: middle; }
+    .s { fill: #555; text-anchor: middle; font-size: 11px; }
+    .w { fill: #fff; text-anchor: middle; }
+    .ws { fill: #dfe7e6; text-anchor: middle; font-size: 11px; }
+    .h { font-weight: bold; }
+    .ln { stroke: #333; stroke-width: 1.5; fill: none; marker-end: url(#a); }
+  </style>
+
+  <!-- data set -->
+  <rect x="10" y="20" width="150" height="62" rx="8" fill="#f1f1ef" stroke="#999"/>
+  <text x="85" y="44" class="t h">Binance trades</text>
+  <text x="85" y="62" class="s">5 симболи, CSV во zip</text>
+  <text x="85" y="76" class="s">1,6 милиони за 2 часа</text>
+  <path d="M85,82 V122" class="ln"/>
+
+  <!-- producer -->
+  <rect x="10" y="124" width="150" height="120" rx="8" fill="#fff" stroke="#e8791d" stroke-width="2"/>
+  <text x="85" y="148" class="t h">producer.py</text>
+  <text x="85" y="170" class="s">merge по event time</text>
+  <text x="85" y="188" class="s">забрзување ×60</text>
+  <text x="85" y="206" class="s">5% доцнат до 5 s</text>
+  <text x="85" y="224" class="s">JSON, клуч = symbol</text>
+  <path d="M160,184 H186" class="ln"/>
+
+  <!-- kafka in -->
+  <rect x="188" y="130" width="118" height="108" rx="8" fill="#1f2937"/>
+  <text x="247" y="152" class="w h">Kafka</text>
+  <rect x="198" y="162" width="98" height="66" rx="5" fill="#fff"/>
+  <text x="247" y="182" class="t h">binance-trades</text>
+  <text x="247" y="200" class="s">3 партиции</text>
+  <text x="247" y="216" class="s">клуч = symbol</text>
+  <path d="M306,184 H330" class="ln"/>
+
+  <!-- flink -->
+  <rect x="332" y="10" width="352" height="325" rx="10" fill="#fff6ec" stroke="#e8791d" stroke-width="2"/>
+  <text x="508" y="32" class="t h" fill="#c85f0c">Flink апликација (Flink 2.3)</text>
+  <rect x="350" y="44" width="316" height="34" rx="6" fill="#fff" stroke="#999"/>
+  <text x="508" y="66" class="t">KafkaSource · --offset earliest | latest  [--bounded]</text>
+  <path d="M508,78 V90" class="ln"/>
+  <rect x="350" y="92" width="316" height="44" rx="6" fill="#fff" stroke="#999"/>
+  <text x="508" y="110" class="t">event time = поле ts</text>
+  <text x="508" y="127" class="s">watermark: bounded out-of-orderness 5 s, idleness 10 s</text>
+  <path d="M508,136 V148" class="ln"/>
+  <rect x="350" y="150" width="316" height="28" rx="6" fill="#fff" stroke="#999"/>
+  <text x="508" y="169" class="t">keyBy(symbol)</text>
+  <path d="M508,178 V196" class="ln"/>
+  <path d="M350,164 H341 V292 H348" class="ln"/>
+
+  <rect x="350" y="198" width="316" height="54" rx="8" fill="#2a9d8f"/>
+  <text x="508" y="219" class="w h">Аналитички модул</text>
+  <text x="508" y="238" class="ws">tumbling 1 min · AggregateFunction + ProcessWindowFunction</text>
+  <rect x="350" y="260" width="316" height="64" rx="8" fill="#1f6f66"/>
+  <text x="508" y="281" class="w h">Event-driven модул</text>
+  <text x="508" y="299" class="ws">KeyedProcessFunction · ValueState, MapState</text>
+  <text x="508" y="315" class="ws">event-time тајмер за follow-up (+5 min)</text>
+
+  <!-- kafka out -->
+  <rect x="712" y="150" width="140" height="180" rx="8" fill="#1f2937"/>
+  <text x="782" y="172" class="w h">Kafka</text>
+  <rect x="722" y="184" width="120" height="40" rx="5" fill="#fff"/>
+  <text x="782" y="202" class="t h">binance-candles</text>
+  <text x="782" y="217" class="s">OHLCV, VWAP, JSON</text>
+  <rect x="722" y="230" width="120" height="28" rx="5" fill="#fff" stroke-dasharray="3 3" stroke="#999"/>
+  <text x="782" y="248" class="s">binance-late</text>
+  <rect x="722" y="272" width="120" height="48" rx="5" fill="#fff"/>
+  <text x="782" y="292" class="t h">binance-alerts</text>
+  <text x="782" y="308" class="s">аларми, JSON</text>
+  <path d="M666,204 H720" class="ln"/>
+  <path d="M666,238 C690,238 700,244 720,244" class="ln"/>
+  <path d="M666,296 H720" class="ln"/>
+
+  <!-- dashboard -->
+  <rect x="878" y="200" width="112" height="90" rx="8" fill="#fff" stroke="#999" stroke-dasharray="5 4"/>
+  <text x="934" y="232" class="t h">Dashboard</text>
+  <text x="934" y="250" class="s">Python + SSE</text>
+  <text x="934" y="266" class="s">прелистувач</text>
+  <path d="M842,204 C860,204 860,236 876,236" class="ln"/>
+  <path d="M842,296 C860,296 860,262 876,262" class="ln"/>
+</svg>
